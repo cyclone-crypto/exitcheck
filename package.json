@@ -1,0 +1,1 @@
+{"name":"exitcheck","version":"1.0.0","type":"module","description":"Can you sell it back? Plain-language Solana token exit check powered by CoinGecko API","scripts":{"start":"node server.js","collect":"node scripts/collect.mjs"},"engines":{"node":">=18"}}

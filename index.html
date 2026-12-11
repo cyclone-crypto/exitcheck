@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ExitCheck — Can you sell it back?</title>
+<meta name="description" content="Paste any Solana token address. ExitCheck tells you in plain language whether you could actually sell it back, using live CoinGecko onchain data.">
+<style>
+:root{--bg:#0b1020;--card:#141b33;--card2:#1a2342;--text:#eef1ff;--muted:#9aa6cc;--green:#2ee59d;--amber:#ffb020;--red:#ff5470;--accent:#7c5cff;--line:#26305a}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(900px 500px at 80% -10%,#2a1e63 0,transparent 60%),var(--bg);color:var(--text)}
+.wrap{max-width:880px;margin:0 auto;padding:28px 18px 60px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px}
+.logo .door{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--green),#0ea5e9);display:grid;place-items:center;font-size:19px}
+h1{font-size:clamp(34px,6vw,56px);line-height:1.05;margin:34px 0 12px}
+h1 .hl{color:var(--green)}
+.sub{color:var(--muted);font-size:18px;line-height:1.55;max-width:640px}
+.search{display:flex;gap:10px;margin:26px 0 12px;flex-wrap:wrap}
+input{flex:1;min-width:260px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;color:var(--text);font-size:16px;outline:none}
+input:focus{border-color:var(--accent)}
+button{background:var(--green);color:#06281a;border:0;border-radius:14px;padding:16px 26px;font-size:16px;font-weight:800;cursor:pointer}
+button:hover{filter:brightness(1.08)}button:disabled{opacity:.5;cursor:wait}
+.examples{display:flex;gap:8px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:14px}
+.chip{background:var(--card2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600}
+.chip:hover{border-color:var(--green)}
+#status{margin:18px 0;color:var(--muted);min-height:22px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px;margin-top:18px;display:none}
+.verdict{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.light{width:74px;height:74px;border-radius:50%;display:grid;place-items:center;font-size:36px;flex:none}
+.light.green{background:rgba(46,229,157,.16);box-shadow:0 0 0 6px rgba(46,229,157,.12)}
+.light.amber{background:rgba(255,176,32,.16);box-shadow:0 0 0 6px rgba(255,176,32,.12)}
+.light.red{background:rgba(255,84,112,.16);box-shadow:0 0 0 6px rgba(255,84,112,.12)}
+.verdict h2{margin:0;font-size:30px}.verdict p{margin:6px 0 0;color:var(--muted);line-height:1.5;max-width:560px}
+.tokenline{display:flex;gap:12px;align-items:center;margin-bottom:16px}
+.tokenline img{width:44px;height:44px;border-radius:50%;background:var(--card2)}
+.tokenline .nm{font-weight:800;font-size:20px}.tokenline .addr{color:var(--muted);font-size:13px;word-break:break-all}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:20px}
+.stat{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:16px}
+.stat .k{color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
+.stat .v{font-size:24px;font-weight:800;margin-top:6px}.stat .d{color:var(--muted);font-size:13px;margin-top:4px;line-height:1.45}
+h3{margin:26px 0 10px;font-size:19px}
+.sell{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.sell .stat .v{font-size:21px}
+.bar{height:8px;background:#0b1020;border-radius:99px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--green);border-radius:99px}
+.reasons{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.reasons li{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:13px 16px;line-height:1.5}
+.reasons b.ok{color:var(--green)}.reasons b.warn{color:var(--amber)}.reasons b.bad{color:var(--red)}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.actions button{background:var(--card2);color:var(--text);border:1px solid var(--line);padding:13px 20px;font-size:15px}
+.actions button.primary{background:var(--accent);color:#fff;border:0}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:36px}
+.how .stat .v{font-size:17px}
+footer{color:var(--muted);font-size:13px;line-height:1.6;margin-top:40px;border-top:1px solid var(--line);padding-top:18px}
+a{color:#8fd3ff}
+@media(max-width:560px){.verdict h2{font-size:24px}button{width:100%}.chip{width:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo"><span class="door">🚪</span> ExitCheck</div>
+  <h1>Before you buy,<br>check the <span class="hl">exit door.</span></h1>
+  <p class="sub">Paste any Solana token address. In seconds, ExitCheck tells you in plain language whether you could actually <b>sell it back</b> — how much money is really in the pool, how old it is, and what you'd lose selling $10, $100 or $1,000. No wallet connect. No jargon.</p>
+
+  <div class="search">
+    <input id="addr" placeholder="Paste a Solana token address…" autocomplete="off" spellcheck="false">
+    <button id="go">Check the exit</button>
+  </div>
+  <div class="examples">Try one:
+    <button class="chip" data-addr="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263">🐶 BONK — big &amp; liquid</button>
+    <button class="chip" data-addr="EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm">🎩 dogwifhat</button>
+    <button class="chip" data-addr="ETUaxqMBuFhewfvMZpycKBg5N4fAD24iqyYUzVkjpump">⚠️ a brand-new launchpad token</button>
+  </div>
+  <div id="status"></div>
+
+  <section class="card" id="result">
+    <div class="tokenline"><img id="timg" alt=""><div><div class="nm" id="tname"></div><div class="addr" id="taddr"></div></div></div>
+    <div class="verdict"><div class="light" id="light"></div><div><h2 id="vtitle"></h2><p id="vtext"></p></div></div>
+    <div class="grid" id="stats"></div>
+    <h3>💸 If you tried to sell…</h3>
+    <div class="sell" id="sell"></div>
+    <p style="color:var(--muted);font-size:13px;line-height:1.55">Estimate from the deepest pool's reserves (constant-product approximation). Real quotes vary by pool and moment — treat this as a reality check, not a quote.</p>
+    <h3>Why this verdict?</h3>
+    <ul class="reasons" id="reasons"></ul>
+    <div class="actions">
+      <button class="primary" id="share">📋 Copy share text</button>
+      <button id="card">🖼️ Download share card</button>
+    </div>
+  </section>
+
+  <div class="how">
+    <div class="stat"><div class="k">Step 1</div><div class="v">Paste the address</div><div class="d">From a tweet, a group chat, anywhere. Nothing to connect, nothing to sign.</div></div>
+    <div class="stat"><div class="k">Step 2</div><div class="v">Read one traffic light</div><div class="d">Green, amber or red — with the reasons in plain words, not trader jargon.</div></div>
+    <div class="stat"><div class="k">Step 3</div><div class="v">See your real exit</div><div class="d">What selling $10, $100 or $1,000 would actually return from the pool today.</div></div>
+  </div>
+
+  <footer>
+    Data by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a> (onchain / GeckoTerminal endpoints, network: Solana), plus a live Solana mainnet RPC check of the token mint (mint &amp; freeze authority). <span id="slot"></span><br>
+    ExitCheck is an information tool, not financial advice. A green light means the exit exists today — it cannot promise the price, or that liquidity stays.
+  </footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const fmt$=n=>n==null||!isFinite(n)?"—":n>=1e9?"$"+(n/1e9).toFixed(2)+"B":n>=1e6?"$"+(n/1e6).toFixed(2)+"M":n>=1e4?"$"+(n/1e3).toFixed(1)+"k":n>=1?"$"+n.toLocaleString("en-US",{maximumFractionDigits:2}):n>0?"$"+n.toFixed(10).replace(/0+$/,"").replace(/\.$/,""):"$0";
+const fmtAge=d=>d<1?(h=>h+(h===1?" hour":" hours"))(Math.max(1,Math.round(d*24))):d<30?d.toFixed(d<10?1:0)+" days":d<365?Math.round(d/30)+" months":(d/365).toFixed(1)+" years";
+let last=null;
+
+async function jget(url){const r=await fetch(url,{headers:{accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
+async function rpc(method,params){
+  const r=await fetch("https://api.mainnet-beta.solana.com",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+  const d=await r.json();return d.result;
+}
+function b58(bytes){const A="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";let n=0n;for(const b of bytes)n=n*256n+BigInt(b);let s="";while(n>0n){s=A[Number(n%58n)]+s;n/=58n}for(const b of bytes){if(b===0)s="1"+s;else break}return s||"1"}
+
+async function check(addr){
+  addr=addr.trim();
+  if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)){$("status").textContent="⚠️ That doesn't look like a Solana address (32–44 characters, no 0/O/I/l).";return}
+  $("go").disabled=true;$("status").textContent="Checking the pool, the mint, and your exit…";$("result").style.display="none";
+  try{
+    let tok,pools,source="live";
+    try{
+      tok=(await jget(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/${addr}`)).data.attributes;
+      pools=(await jget(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/${addr}/pools?page=1`)).data;
+    }catch(e){
+      const snap=await jget("snapshot.json").catch(()=>null);
+      if(snap&&snap.tokens[addr]){tok=snap.tokens[addr].token;pools=snap.tokens[addr].pools;source="snapshot "+snap.taken_at}
+      else throw new Error("CoinGecko onchain API didn't answer ("+e.message+"). Wait a few seconds and try again.");
+    }
+    const mint=await rpc("getAccountInfo",[addr,{encoding:"base64"}]).catch(()=>null);
+    let mintAuth=null,freezeAuth=null,isMint=false;
+    if(mint&&mint.value){const raw=Uint8Array.from(atob(mint.value.data[0]),c=>c.charCodeAt(0));
+      if(raw.length>=82){isMint=true;
+        if(raw[0]===1)mintAuth=b58(raw.slice(4,36));
+        if(raw[46]===1)freezeAuth=b58(raw.slice(50,82));}}
+    render(addr,tok,pools,{mintAuth,freezeAuth,isMint,source});
+    $("status").textContent=source==="live"?"✅ Live data from CoinGecko onchain API.":"ℹ️ Live API was busy — showing verified snapshot ("+source+").";
+  }catch(e){$("status").textContent="⚠️ "+e.message}
+  $("go").disabled=false;
+}
+
+function render(addr,tok,pools,mint){
+  const reserve=parseFloat(tok.total_reserve_in_usd)||pools.reduce((s,p)=>s+(parseFloat(p.attributes.reserve_in_usd)||0),0);
+  const vol=parseFloat(tok.volume_usd?.h24)||0;
+  const sorted=[...pools].sort((a,b)=>(parseFloat(b.attributes.reserve_in_usd)||0)-(parseFloat(a.attributes.reserve_in_usd)||0));
+  const top=sorted[0];const topReserve=top?parseFloat(top.attributes.reserve_in_usd)||0:0;
+  const oldest=pools.length?Math.min(...pools.map(p=>new Date(p.attributes.pool_created_at).getTime())):null;
+  const ageDays=oldest?(Date.now()-oldest)/864e5:0;
+  const tx=top?.attributes.transactions?.h24||{};const sells=tx.sells||0,buys=tx.buys||0;
+  const reasons=[];let score=100;
+  const add=(cls,pts,html)=>{score-=pts;reasons.push(`<li><b class="${cls}">${cls==="ok"?"✓":cls==="warn"?"!":"✕"}</b> ${html}</li>`)};
+  if(reserve>=250000)add("ok",0,`Deep pool: <b>${fmt$(reserve)}</b> of real liquidity across ${pools.length} pools. Selling a normal amount won't move the price much.`);
+  else if(reserve>=50000)add("ok",8,`Decent liquidity: <b>${fmt$(reserve)}</b> across ${pools.length} pools. Fine for small amounts; big sells will slip.`);
+  else if(reserve>=10000)add("warn",25,`Thin liquidity: only <b>${fmt$(reserve)}</b> in the pools. Even a $100 sell can move the price against you.`);
+  else if(reserve>0)add("bad",45,`Almost no exit: just <b>${fmt$(reserve)}</b> of liquidity. The price on screen is not money you can take out.`);
+  else add("bad",55,`No measurable pool liquidity found. Assume you <b>cannot sell</b> until proven otherwise.`);
+  if(ageDays>=180)add("ok",0,`Oldest pool is <b>${fmtAge(ageDays)}</b> old — it has survived real market weather.`);
+  else if(ageDays>=30)add("ok",6,`Oldest pool is <b>${fmtAge(ageDays)}</b> old. Past the most dangerous first weeks.`);
+  else if(ageDays>=7)add("warn",15,`Oldest pool is only <b>${fmtAge(ageDays)}</b> old. Most launchpad pools die in this window.`);
+  else add("bad",28,`Brand new: oldest pool is <b>${fmtAge(ageDays)}</b> old. Anyone can pull liquidity or dump at any moment.`);
+  if(vol>0&&reserve>0){const r=vol/reserve;
+    if(r>3)add("warn",12,`24h volume (${fmt$(vol)}) is <b>${r.toFixed(1)}× the whole pool</b> — frenzied churn, often wash trading or a pump in progress.`);
+    else if(r>=0.05)add("ok",0,`Real trading: <b>${fmt$(vol)}</b> changed hands in 24h (${Math.round(r*100)}% of the pool).`);
+    else add("warn",14,`Barely trading: only <b>${fmt$(vol)}</b> in 24h. Finding a buyer may take a while.`);}
+  if(buys+sells>=20){const sp=sells/(buys+sells);
+    if(sp>0.65)add("warn",12,`Sell pressure: <b>${Math.round(sp*100)}% of today's trades in the top pool are sells</b> (${sells} sells vs ${buys} buys).`);
+    else add("ok",0,`Balanced flow in the top pool today: ${buys} buys vs ${sells} sells.`);}
+  if(mint.isMint){
+    if(mint.mintAuth)add("warn",15,`Mint authority is <b>still active</b> — the creator can print more tokens and dilute you.`);
+    else add("ok",0,`Mint authority is <b>renounced</b> — no one can print more of this token.`);
+    if(mint.freezeAuth)add("bad",20,`Freeze authority is <b>active</b> — your tokens could be frozen so you cannot sell at all.`);
+    else add("ok",0,`Freeze authority is <b>renounced</b> — nobody can freeze your wallet's tokens.`);
+  }
+  score=Math.max(0,Math.min(100,score));
+  const level=score>=75?"green":score>=45?"amber":"red";
+  const titles={green:"🟢 The exit door is open",amber:"🟡 Exit exists — walk carefully",red:"🔴 The exit door is barely there"};
+  const texts={green:"Liquidity is deep and the pool has history. You can very likely sell a normal amount close to the shown price — today. Prices can still fall; this checks the door, not the future.",
+    amber:"You can probably sell small amounts, but thin liquidity, youth, or an active authority means the price you see may not be the price you get. Size accordingly — or wait.",
+    red:"Liquidity is tiny or the pool just appeared. Buying here often means your money goes in easily and comes out badly, if at all. Treat any amount as already spent."};
+  $("timg").src=tok.image_url||"";$("tname").textContent=`${tok.name} (${tok.symbol})`;$("taddr").textContent=addr;
+  $("light").className="light "+level;$("light").textContent=level==="green"?"🟢":level==="amber"?"🟡":"🔴";
+  $("vtitle").textContent=titles[level]+` · ${score}/100`;$("vtext").textContent=texts[level];
+  $("stats").innerHTML=[
+    ["Money in the pools",fmt$(reserve),"Total reserve across pools (CoinGecko)"],
+    ["Price",fmt$(parseFloat(tok.price_usd)),"Per token, right now"],
+    ["Traded in 24h",fmt$(vol),"Real volume, all pools"],
+    ["Oldest pool",fmtAge(ageDays),pools.length+" pools found"],
+    ["Deepest pool",top?top.attributes.name:"—",fmt$(topReserve)+" reserve"],
+    ["Market value (FDV)",fmt$(parseFloat(tok.fdv_usd)),"Price × all tokens — not cash in the pool"],
+  ].map(([k,v,d])=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+  const quoteSide=topReserve/2;
+  $("sell").innerHTML=[10,100,1000].map(amt=>{
+    const got=quoteSide>0?amt*quoteSide/(quoteSide+amt):0;const loss=amt?100*(1-got/amt):100;
+    return `<div class="stat"><div class="k">Sell ${fmt$(amt)} worth</div><div class="v">≈ ${fmt$(got)} back</div><div class="d">${loss<0.1?"almost no slippage":loss.toFixed(1)+"% lost to slippage"}</div><div class="bar"><i style="width:${Math.max(2,100-loss)}%;background:${loss<2?"var(--green)":loss<10?"var(--amber)":"var(--red)"}"></i></div></div>`}).join("");
+  $("reasons").innerHTML=reasons.join("");
+  $("result").style.display="block";
+  last={addr,name:tok.name,symbol:tok.symbol,score,level,reserve,ageDays,vol};
+  $("result").scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+$("go").onclick=()=>check($("addr").value);
+$("addr").addEventListener("keydown",e=>{if(e.key==="Enter")check($("addr").value)});
+document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{$("addr").value=c.dataset.addr;check(c.dataset.addr)});
+$("share").onclick=async()=>{
+  if(!last)return;
+  const t=`🚪 ExitCheck: ${last.name} (${last.symbol}) scored ${last.score}/100 — ${last.level==="green"?"🟢 exit door open":last.level==="amber"?"🟡 exit exists, walk carefully":"🔴 exit door barely there"}. Pool liquidity ${fmt$(last.reserve)}, oldest pool ${fmtAge(last.ageDays)}. Check before you buy: ${location.href}`;
+  try{await navigator.clipboard.writeText(t);$("share").textContent="✅ Copied!"}catch{$("status").textContent=t}
+  setTimeout(()=>$("share").textContent="📋 Copy share text",2000);
+};
+$("card").onclick=()=>{
+  if(!last)return;
+  const c=document.createElement("canvas");c.width=1200;c.height=630;const x=c.getContext("2d");
+  x.fillStyle="#0b1020";x.fillRect(0,0,1200,630);
+  x.fillStyle=last.level==="green"?"#2ee59d":last.level==="amber"?"#ffb020":"#ff5470";
+  x.beginPath();x.arc(150,180,70,0,7);x.fill();
+  x.fillStyle="#eef1ff";x.font="800 64px system-ui";x.fillText(`${last.name} (${last.symbol})`,260,170);
+  x.font="700 44px system-ui";x.fillText(`Exit score ${last.score}/100`,260,235);
+  x.fillStyle="#9aa6cc";x.font="34px system-ui";
+  x.fillText(`Pool liquidity ${fmt$(last.reserve)} · oldest pool ${fmtAge(last.ageDays)} · 24h volume ${fmt$(last.vol)}`,80,380);
+  x.fillText(last.level==="green"?"The exit door is open.":last.level==="amber"?"Exit exists — walk carefully.":"The exit door is barely there.",80,445);
+  x.font="700 36px system-ui";x.fillStyle="#eef1ff";x.fillText("🚪 ExitCheck — check the exit before you buy",80,555);
+  const a=document.createElement("a");a.download=`exitcheck-${last.symbol}.png`;a.href=c.toDataURL("image/png");a.click();
+};
+rpc("getSlot",[]).then(s=>{if(s)$("slot").textContent="Solana mainnet slot "+s.toLocaleString()+"."}).catch(()=>{});
+</script>
+</body>
+</html>
