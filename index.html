@@ -32,12 +32,12 @@ button:hover{filter:brightness(1.08)}button:disabled{opacity:.5;cursor:wait}
 .light.red{background:rgba(255,84,112,.16);box-shadow:0 0 0 6px rgba(255,84,112,.12)}
 .verdict h2{margin:0;font-size:30px}.verdict p{margin:6px 0 0;color:var(--muted);line-height:1.5;max-width:560px}
 .tokenline{display:flex;gap:12px;align-items:center;margin-bottom:16px}
-.tokenline img{width:44px;height:44px;border-radius:50%;background:var(--card2)}
+.tokenline img{width:44px;height:44px;border-radius:50%;background:var(--card2);object-fit:cover;flex:none}.tokenline .fallback{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--green),#0ea5e9);color:#06281a;display:none;place-items:center;font-weight:900;font-size:20px;flex:none}
 .tokenline .nm{font-weight:800;font-size:20px}.tokenline .addr{color:var(--muted);font-size:13px;word-break:break-all}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:20px}
 .stat{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:16px}
 .stat .k{color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.06em}
-.stat .v{font-size:24px;font-weight:800;margin-top:6px}.stat .d{color:var(--muted);font-size:13px;margin-top:4px;line-height:1.45}
+.stat .v{font-size:24px;font-weight:800;margin-top:6px;overflow-wrap:anywhere}.stat .d{color:var(--muted);font-size:13px;margin-top:4px;line-height:1.45}
 h3{margin:26px 0 10px;font-size:19px}
 .sell{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 .sell .stat .v{font-size:21px}
@@ -74,7 +74,7 @@ a{color:#8fd3ff}
   <div id="status"></div>
 
   <section class="card" id="result">
-    <div class="tokenline"><img id="timg" alt=""><div><div class="nm" id="tname"></div><div class="addr" id="taddr"></div></div></div>
+    <div class="tokenline"><img id="timg" alt=""><span class="fallback" id="tfallback"></span><div><div class="nm" id="tname"></div><div class="addr" id="taddr"></div></div></div>
     <div class="verdict"><div class="light" id="light"></div><div><h2 id="vtitle"></h2><p id="vtext"></p></div></div>
     <div class="grid" id="stats"></div>
     <h3>💸 If you tried to sell…</h3>
@@ -243,7 +243,7 @@ function render(addr,tok,pools,mint){
   const texts={green:"Liquidity is deep and the pool has history. You can very likely sell a normal amount close to the shown price — today. Prices can still fall; this checks the door, not the future.",
     amber:"You can probably sell small amounts, but thin liquidity, youth, or an active authority means the price you see may not be the price you get. Size accordingly — or wait.",
     red:"Liquidity is tiny or the pool just appeared. Buying here often means your money goes in easily and comes out badly, if at all. Treat any amount as already spent."};
-  $("timg").src=tok.image_url||"";$("tname").textContent=`${tok.name} (${tok.symbol})`;$("taddr").textContent=addr;
+  const img=$("timg"),fb=$("tfallback");fb.textContent=(tok.symbol||tok.name||"?").trim().charAt(0).toUpperCase();fb.style.display="grid";img.style.display="none";img.onload=()=>{img.style.display="block";fb.style.display="none"};img.onerror=()=>{img.style.display="none";fb.style.display="grid"};if(tok.image_url){img.src=tok.image_url}else{img.removeAttribute("src")}$("tname").textContent=`${tok.name} (${tok.symbol})`;$("taddr").textContent=addr;
   $("light").className="light "+level;$("light").textContent=level==="green"?"🟢":level==="amber"?"🟡":"🔴";
   $("vtitle").textContent=titles[level]+` · ${score}/100`;$("vtext").textContent=texts[level];
   $("stats").innerHTML=[
