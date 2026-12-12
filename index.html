@@ -22,7 +22,8 @@ button:hover{filter:brightness(1.08)}button:disabled{opacity:.5;cursor:wait}
 .examples{display:flex;gap:8px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:14px}
 .chip{background:var(--card2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600}
 .chip:hover{border-color:var(--green)}
-#status{margin:18px 0;color:var(--muted);min-height:22px}
+#status{margin:18px 0;color:var(--muted);min-height:22px;line-height:1.55}
+#status button{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:7px 16px;font-size:14px;font-weight:700;margin-left:10px;vertical-align:middle}
 .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:24px;margin-top:18px;display:none}
 .verdict{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 .light{width:74px;height:74px;border-radius:50%;display:grid;place-items:center;font-size:36px;flex:none}
@@ -106,17 +107,85 @@ const fmtAge=d=>d<1?(h=>h+(h===1?" hour":" hours"))(Math.max(1,Math.round(d*24))
 let last=null;
 
 async function jget(url){const r=await fetch(url,{headers:{accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
+// Official RPC first, public fallback second: the official endpoint
+// rate-limits/403s some networks, and a check should not die because of it.
+const RPC_ENDPOINTS=["https://api.mainnet-beta.solana.com","https://solana-rpc.publicnode.com"];
 async function rpc(method,params){
-  const r=await fetch("https://api.mainnet-beta.solana.com",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
-  const d=await r.json();return d.result;
+  let lastErr;
+  for(let round=0;round<2;round++){
+    if(round)await new Promise(res=>setTimeout(res,600));
+    for(const url of RPC_ENDPOINTS){
+      try{
+        const r=await fetch(url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+        if(!r.ok)throw new Error("RPC HTTP "+r.status);
+        const d=await r.json();if(d.error)throw new Error("RPC error");return d.result;
+      }catch(e){lastErr=e}
+    }
+  }
+  throw lastErr||new Error("RPC unreachable");
+}
+const TOKEN_PROGRAM="TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022="TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const SYSTEM_PROGRAM="11111111111111111111111111111111";
+function showStatus(msg,retryAddr){
+  const s=$("status");s.textContent=msg;
+  if(retryAddr){const b=document.createElement("button");b.textContent="↻ Try again";b.onclick=()=>check(retryAddr);s.appendChild(b)}
+}
+// Classify the pasted address on Solana mainnet BEFORE asking CoinGecko,
+// so a wallet address gets a friendly explanation instead of a raw API error.
+// Returns {kind:"mint",mintAuth,freezeAuth} | {kind:"wallet"} | {kind:"missing"} | {kind:"other"}
+async function classify(addr){
+  const info=await rpc("getAccountInfo",[addr,{encoding:"base64"}]);
+  const v=info&&info.value;
+  if(!v)return{kind:"missing"};
+  if(v.owner===SYSTEM_PROGRAM)return{kind:"wallet"};
+  if(v.owner===TOKEN_PROGRAM||v.owner===TOKEN_2022){
+    const raw=Uint8Array.from(atob(v.data[0]),c=>c.charCodeAt(0));
+    // SPL mint account is exactly 82 bytes. Token-2022 mints may carry
+    // extensions past byte 165, where the account-type byte is 1 for a mint
+    // (2 = token account, e.g. someone's holding of a token).
+    const isMint=raw.length===82||(v.owner===TOKEN_2022&&raw.length>165&&raw[165]===1);
+    if(!isMint)return{kind:"other"};
+    return{kind:"mint",
+      mintAuth:raw[0]===1?b58(raw.slice(4,36)):null,
+      freezeAuth:raw[46]===1?b58(raw.slice(50,82)):null};
+  }
+  return{kind:"other"};
 }
 function b58(bytes){const A="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";let n=0n;for(const b of bytes)n=n*256n+BigInt(b);let s="";while(n>0n){s=A[Number(n%58n)]+s;n/=58n}for(const b of bytes){if(b===0)s="1"+s;else break}return s||"1"}
+// A Solana address must base58-decode to exactly 32 bytes; a truncated
+// copy-paste can look plausible yet be rejected by every RPC.
+function isPubkey(s){
+  const A="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n=0n;for(const c of s){const i=A.indexOf(c);if(i<0)return false;n=n*58n+BigInt(i)}
+  let bytes=0;while(n>0n){bytes++;n>>=8n}
+  let zeros=0;while(zeros<s.length&&s[zeros]==="1")zeros++;
+  return bytes+zeros===32;
+}
 
 async function check(addr){
   addr=addr.trim();
-  if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)){$("status").textContent="⚠️ That doesn't look like a Solana address (32–44 characters, no 0/O/I/l).";return}
+  if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)||!isPubkey(addr)){$("status").textContent="⚠️ That doesn't look like a complete Solana address — it may be truncated. Paste the full token (mint) address, or tap BONK below to see how it works.";return}
   $("go").disabled=true;$("status").textContent="Checking the pool, the mint, and your exit…";$("result").style.display="none";
   try{
+    // 1) What is this address, on Solana itself?
+    let cls;
+    try{cls=await classify(addr)}
+    catch(e){
+      // RPC unreachable: examples can still answer from the verified snapshot.
+      const snap=await jget("snapshot.json").catch(()=>null);
+      if(snap&&snap.tokens[addr]){
+        render(addr,snap.tokens[addr].token,snap.tokens[addr].pools,{mintAuth:null,freezeAuth:null,isMint:false});
+        showStatus("ℹ️ Solana RPC was unreachable — showing verified snapshot ("+snap.taken_at+").");
+        $("go").disabled=false;return;
+      }
+      showStatus("⚠️ Couldn't reach Solana mainnet just now. Check your connection and try again.",addr);
+      $("go").disabled=false;return;
+    }
+    if(cls.kind==="wallet"){showStatus("👛 That looks like a wallet address. Paste the token (mint) address you want to check — for example, tap BONK below.");$("go").disabled=false;return}
+    if(cls.kind==="missing"){showStatus("⚠️ We couldn't find that address on Solana mainnet. If it's your wallet address, paste the token (mint) address instead — for example, tap BONK below. Otherwise, check for typos.");$("go").disabled=false;return}
+    if(cls.kind!=="mint"){showStatus("⚠️ That address exists on Solana, but it isn't a token mint — it may be a token account or a program. Paste the token (mint) address — for example, tap BONK below.");$("go").disabled=false;return}
+    // 2) It is a mint: ask CoinGecko for the market data.
     let tok,pools,source="live";
     try{
       tok=(await jget(`https://api.geckoterminal.com/api/v2/networks/solana/tokens/${addr}`)).data.attributes;
@@ -124,17 +193,15 @@ async function check(addr){
     }catch(e){
       const snap=await jget("snapshot.json").catch(()=>null);
       if(snap&&snap.tokens[addr]){tok=snap.tokens[addr].token;pools=snap.tokens[addr].pools;source="snapshot "+snap.taken_at}
-      else throw new Error("CoinGecko onchain API didn't answer ("+e.message+"). Wait a few seconds and try again.");
+      else{
+        const busy=/HTTP 429/.test(e.message);
+        showStatus(busy?"⚠️ The CoinGecko onchain API is busy right now (rate limit). Wait a few seconds and try again.":"⚠️ The CoinGecko onchain API didn't answer just now. Wait a few seconds and try again.",addr);
+        $("go").disabled=false;return;
+      }
     }
-    const mint=await rpc("getAccountInfo",[addr,{encoding:"base64"}]).catch(()=>null);
-    let mintAuth=null,freezeAuth=null,isMint=false;
-    if(mint&&mint.value){const raw=Uint8Array.from(atob(mint.value.data[0]),c=>c.charCodeAt(0));
-      if(raw.length>=82){isMint=true;
-        if(raw[0]===1)mintAuth=b58(raw.slice(4,36));
-        if(raw[46]===1)freezeAuth=b58(raw.slice(50,82));}}
-    render(addr,tok,pools,{mintAuth,freezeAuth,isMint,source});
-    $("status").textContent=source==="live"?"✅ Live data from CoinGecko onchain API.":"ℹ️ Live API was busy — showing verified snapshot ("+source+").";
-  }catch(e){$("status").textContent="⚠️ "+e.message}
+    render(addr,tok,pools,{mintAuth:cls.mintAuth,freezeAuth:cls.freezeAuth,isMint:true});
+    showStatus(source==="live"?"✅ Live data from CoinGecko onchain API.":"ℹ️ Live API was busy — showing verified snapshot ("+source+").");
+  }catch(e){showStatus("⚠️ Something went wrong while checking. Please try again.",addr)}
   $("go").disabled=false;
 }
 
