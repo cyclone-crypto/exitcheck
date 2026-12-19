@@ -107,7 +107,8 @@ a{color:#8fd3ff}
 <script>
 const $=id=>document.getElementById(id);
 const fmt$=n=>n==null||!isFinite(n)?"—":n>=1e9?"$"+(n/1e9).toFixed(2)+"B":n>=1e6?"$"+(n/1e6).toFixed(2)+"M":n>=1e4?"$"+(n/1e3).toFixed(1)+"k":n>=1?"$"+n.toLocaleString("en-US",{maximumFractionDigits:2}):n>0?"$"+Number(n.toPrecision(3)).toFixed(10).replace(/0+$/,"").replace(/\.$/,""):"$0";
-const fmtAge=d=>d<1?(h=>h+(h===1?" hour":" hours"))(Math.max(1,Math.round(d*24))):d<30?d.toFixed(d<10?1:0)+" days":d<365?Math.round(d/30)+" months":(d/365).toFixed(1)+" years";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtAge=d=>d==null||!isFinite(d)?"unknown":d<1?(h=>h+(h===1?" hour":" hours"))(Math.max(1,Math.round(d*24))):d<30?d.toFixed(d<10?1:0)+" days":d<365?Math.round(d/30)+" months":(d/365).toFixed(1)+" years";
 let last=null;
 
 async function jget(url){const r=await fetch(url,{headers:{accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}
@@ -214,8 +215,9 @@ function render(addr,tok,pools,mint){
   const vol=parseFloat(tok.volume_usd?.h24)||0;
   const sorted=[...pools].sort((a,b)=>(parseFloat(b.attributes.reserve_in_usd)||0)-(parseFloat(a.attributes.reserve_in_usd)||0));
   const top=sorted[0];const topReserve=top?parseFloat(top.attributes.reserve_in_usd)||0:0;
-  const oldest=pools.length?Math.min(...pools.map(p=>new Date(p.attributes.pool_created_at).getTime())):null;
-  const ageDays=oldest?(Date.now()-oldest)/864e5:0;
+  const times=pools.map(p=>new Date(p.attributes.pool_created_at).getTime()).filter(Number.isFinite);
+  const oldest=times.length?Math.min(...times):null;
+  const ageDays=oldest==null?NaN:Math.max(0,(Date.now()-oldest)/864e5);
   const tx=top?.attributes.transactions?.h24||{};const sells=tx.sells||0,buys=tx.buys||0;
   const reasons=[];let score=100;
   const add=(cls,pts,html)=>{score-=pts;reasons.push(`<li><b class="${cls}">${cls==="ok"?"✓":cls==="warn"?"!":"✕"}</b> ${html}</li>`)};
@@ -224,7 +226,8 @@ function render(addr,tok,pools,mint){
   else if(reserve>=10000)add("warn",25,`Thin liquidity: only <b>${fmt$(reserve)}</b> in the pools. Even a $100 sell can move the price against you.`);
   else if(reserve>0)add("bad",45,`Almost no exit: just <b>${fmt$(reserve)}</b> of liquidity. The price on screen is not money you can take out.`);
   else add("bad",55,`No measurable pool liquidity found. Assume you <b>cannot sell</b> until proven otherwise.`);
-  if(ageDays>=180)add("ok",0,`Oldest pool is <b>${fmtAge(ageDays)}</b> old — it has survived real market weather.`);
+  if(!isFinite(ageDays))add("warn",15,`Pool age is <b>unknown</b> — no valid pool creation date came back, so treat its history as unproven.`);
+  else if(ageDays>=180)add("ok",0,`Oldest pool is <b>${fmtAge(ageDays)}</b> old — it has survived real market weather.`);
   else if(ageDays>=30)add("ok",6,`Oldest pool is <b>${fmtAge(ageDays)}</b> old. Past the most dangerous first weeks.`);
   else if(ageDays>=7)add("warn",15,`Oldest pool is only <b>${fmtAge(ageDays)}</b> old. Most launchpad pools die in this window.`);
   else add("bad",28,`Brand new: oldest pool is <b>${fmtAge(ageDays)}</b> old. Anyone can pull liquidity or dump at any moment.`);
@@ -257,7 +260,7 @@ function render(addr,tok,pools,mint){
     ["Oldest pool",fmtAge(ageDays),pools.length+" pools found"],
     ["Deepest pool",top?top.attributes.name:"—",fmt$(topReserve)+" reserve"],
     ["Market value (FDV)",fmt$(parseFloat(tok.fdv_usd)),"Price × all tokens — not cash in the pool"],
-  ].map(([k,v,d])=>`<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+  ].map(([k,v,d])=>`<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="d">${esc(d)}</div></div>`).join("");
   const quoteSide=topReserve/2;
   $("sell").innerHTML=[10,100,1000].map(amt=>{
     const got=quoteSide>0?amt*quoteSide/(quoteSide+amt):0;const loss=amt?100*(1-got/amt):100;
